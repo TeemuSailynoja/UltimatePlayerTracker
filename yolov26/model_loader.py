@@ -41,7 +41,7 @@ class ModelLoader:
         device: str | None = None,
         confidence_threshold: float = 0.30,  # Optimized for YOLO26
         iou_threshold: float = 0.45,
-        nms_free: bool = True,  # YOLO26 default: NMS-free inference
+        nms_free: bool = False,  # NMS-free needs an end2end export
     ):
         """
         Initialize YOLO26 model loader.
@@ -98,10 +98,14 @@ class ModelLoader:
             # Move model to specified device
             self.model.to(self.device)
 
-            # Configure YOLO26-specific settings
-            if self.nms_free:
-                # Enable NMS-free inference (major YOLO26 advantage)
-                logger.info("Enabling NMS-free inference for optimal performance")
+            # NMS-free inference only applies to end-to-end exports. A plain
+            # checkpoint runs NMS regardless, so say so instead of claiming a
+            # mode that is not active.
+            if self.nms_free and not getattr(self.model.model, "end2end", False):
+                logger.warning(
+                    "nms_free requested but this checkpoint is not end-to-end; "
+                    "NMS will still run"
+                )
 
             logger.info(f"Model loaded successfully on {self.device}")
             logger.info(f"Model info: {self.model.info()}")
@@ -149,11 +153,6 @@ class ModelLoader:
             # Enable CUDA optimizations
             torch.backends.cudnn.benchmark = True
             torch.backends.cudnn.deterministic = False
-
-        # YOLO26-specific optimizations
-        if self.nms_free:
-            # Optimize for end-to-end NMS-free inference
-            logger.info("Model optimized for NMS-free inference")
 
         logger.info("Model optimized for inference")
 

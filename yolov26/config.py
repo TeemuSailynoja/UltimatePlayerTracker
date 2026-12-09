@@ -38,7 +38,10 @@ class YOLO26Config:
     max_det: int = 300  # Maximum detections per image
 
     # YOLO26-specific Configuration
-    nms_free: bool = True  # Native NMS-free inference
+    # The distributed YOLO26 checkpoints are not end-to-end models (model.end2end
+    # is False), so NMS has to run. NMS-free inference needs an end2end export;
+    # requesting it on a normal checkpoint would just leave duplicate boxes in.
+    nms_free: bool = False
     small_object_optimized: bool = True  # STAL small-target-aware learning
     progressive_loss: bool = True  # ProgLoss for better accuracy
 
@@ -217,7 +220,6 @@ class YOLO26Config:
             self.half_precision = False
             self.optimize_for_speed = True
             self.batch_size = 1
-            self.nms_free = True  # NMS-free is major CPU advantage
             # YOLO26 is so efficient we can use larger models on CPU
             if self.model_variant in ["yolo26x"]:
                 self.model_variant = "yolo26l"
@@ -226,7 +228,6 @@ class YOLO26Config:
             # GPU optimizations
             self.half_precision = True
             self.optimize_for_speed = True
-            self.nms_free = True
             # Can use larger models on GPU
             if self.model_variant == "yolo26n":
                 self.model_variant = "yolo26s"

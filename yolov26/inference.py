@@ -70,17 +70,15 @@ class YOLO26Inference:
         start_time = time.time()
 
         try:
-            # YOLO26 inference with NMS-free support
+            # NMS always runs: the distributed YOLO26 checkpoints are not
+            # end-to-end (model.end2end is False), so skipping it leaves every
+            # duplicate box in place. See nms_free in config.py.
             results = self.model(
                 processed_image,
                 conf=self.config.confidence_threshold,
-                iou=self.config.iou_threshold
-                if not self.nms_free
-                else 1.0,  # Disable NMS if nms_free
+                iou=self.config.iou_threshold,
                 max_det=self.config.max_det,
                 verbose=self.config.verbose,
-                # YOLO26 specific parameters
-                agnostic_nms=self.nms_free,  # Enable NMS-free processing
             )
 
             inference_time = time.time() - start_time
@@ -117,17 +115,13 @@ class YOLO26Inference:
         start_time = time.time()
 
         try:
-            # YOLO26 batch inference with NMS-free support
+            # NMS always runs, for the reason given in infer_single.
             results = self.model(
                 processed_images,
                 conf=self.config.confidence_threshold,
-                iou=self.config.iou_threshold
-                if not self.nms_free
-                else 1.0,  # Disable NMS if nms_free
+                iou=self.config.iou_threshold,
                 max_det=self.config.max_det,
                 verbose=self.config.verbose,
-                # YOLO26 specific parameters
-                agnostic_nms=self.nms_free,  # Enable NMS-free processing
             )
 
             inference_time = time.time() - start_time

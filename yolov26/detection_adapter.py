@@ -24,7 +24,7 @@ class DetectionAdapter:
         self,
         target_classes: list[str] | None = None,
         confidence_threshold: float = 0.30,  # Optimized for YOLO26
-        nms_free: bool = True,  # YOLO26 default
+        nms_free: bool = False,  # matches YOLO26Config
     ):
         """
         Initialize DetectionAdapter for YOLO26.
