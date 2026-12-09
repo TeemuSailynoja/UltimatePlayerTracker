@@ -1,0 +1,317 @@
+"""Metrics that say whether a tracker is behaving sensibly on a clip.
+
+None of these need ground-truth annotations. Ultimate supplies the priors that
+make unlabelled evaluation meaningful:
+
+- A known roster size. Indoor is 5v5, outdoor 7v7, so the number of players on
+  court is bounded. More simultaneous tracks than the roster means duplicates
+  survived; far fewer means players are being lost.
+- Players stay on court for whole points. A track that lives a few frames is a
+  fragment, and a fragment that ends near where another one begins is an ID
+  switch, not two players.
+
+The metrics therefore measure plausibility and stability rather than accuracy.
+They will tell you a configuration is broken or that one is better than another,
+which is what a harness on unlabelled footage can honestly do.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+import numpy as np
+
+from evaluation.pipeline import FrameRecord
+
+# A track shorter than this is a fragment rather than a player. At 25-30 fps a
+# player is on screen for tens of seconds, so anything under a second is noise.
+SHORT_TRACK_FRAMES = 30
+# A track longer than this persisted across most of a point.
+LONG_TRACK_FRAMES = 200
+# Two tracks are "the same player re-identified" when one ends and another
+# begins nearby, shortly after.
+REID_RADIUS_PX = 50.0
+REID_GAP_FRAMES = 30
+# Detections overlapping this much in one frame are duplicates of one player.
+DUPLICATE_IOU = 0.5
+
+
+@dataclass
+class Metrics:
+    """Summary of one tracker run over one clip.
+
+    Attributes:
+        frames: Frames processed.
+        frames_with_tracks: Frames with at least one confirmed track.
+        tracks: Distinct track IDs seen.
+        median_live: Median simultaneous tracks per frame.
+        peak_live: Most simultaneous tracks in any frame.
+        mean_detections: Mean detections fed to the tracker per frame.
+        short_tracks: Tracks shorter than SHORT_TRACK_FRAMES.
+        long_tracks: Tracks longer than LONG_TRACK_FRAMES.
+        median_track_length: Median track length in frames.
+        reid_events: Probable ID switches.
+        duplicate_frames: Frames holding at least one overlapping duplicate.
+        duplicate_pairs: Total overlapping detection pairs.
+        roster_violation_frames: Frames with more tracks than the roster allows.
+        mean_confidence: Mean detection confidence.
+        roster: Roster size used for the violation check, 0 if unchecked.
+    """
+
+    frames: int = 0
+    frames_with_tracks: int = 0
+    tracks: int = 0
+    median_live: float = 0.0
+    peak_live: int = 0
+    mean_detections: float = 0.0
+    short_tracks: int = 0
+    long_tracks: int = 0
+    median_track_length: float = 0.0
+    reid_events: int = 0
+    duplicate_frames: int = 0
+    duplicate_pairs: int = 0
+    roster_violation_frames: int = 0
+    mean_confidence: float = 0.0
+    roster: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the metrics as plain JSON-serialisable data."""
+        return asdict(self)
+
+    def headline(self) -> str:
+        """Return a one-line summary suitable for a table."""
+        roster_txt = f" roster={self.roster}" if self.roster else ""
+        return (
+            f"tracks={self.tracks} median/frame={self.median_live:.0f} "
+            f"peak={self.peak_live} short={self.short_tracks} "
+            f"re-ID={self.reid_events} dupes={self.duplicate_pairs}{roster_txt}"
+        )
+
+
+def _iou_tlwh(
+    a: tuple[float, float, float, float], b: tuple[float, float, float, float]
+) -> float:
+    """Intersection over union of two tlwh boxes."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    ax2, ay2, bx2, by2 = ax + aw, ay + ah, bx + bw, by + bh
+    ix = max(0.0, min(ax2, bx2) - max(ax, bx))
+    iy = max(0.0, min(ay2, by2) - max(ay, by))
+    inter = ix * iy
+    if inter <= 0:
+        return 0.0
+    return inter / (aw * ah + bw * bh - inter)
+
+
+def _duplicate_pairs_in(rec: FrameRecord) -> int:
+    """Count overlapping detection pairs in one frame.
+
+    Two boxes covering the same player means the same person was detected
+    twice, which is what produces duplicate tracks.
+
+    Args:
+        rec: The frame to inspect.
+
+    Returns:
+        Number of overlapping same-class pairs.
+    """
+    dets = rec.detections
+    pairs = 0
+    for i in range(len(dets)):
+        for j in range(i + 1, len(dets)):
+            if dets[i].class_name != dets[j].class_name:
+                continue
+            if _iou_tlwh(dets[i].box, dets[j].box) > DUPLICATE_IOU:
+                pairs += 1
+    return pairs
+
+
+def _track_spans(
+    records: list[FrameRecord],
+) -> dict[int, tuple[int, int, np.ndarray, np.ndarray]]:
+    """Collect each track's first and last frame, and its endpoints.
+
+    Args:
+        records: Frame records from a run.
+
+    Returns:
+        Track ID mapped to (first frame, last frame, centre at first frame,
+        centre at last frame).
+    """
+    spans: dict[int, tuple[int, int, np.ndarray, np.ndarray]] = {}
+
+    for rec in records:
+        for track in rec.tracks:
+            tid = track.track_id
+            centre = np.array(
+                [track.box[0] + track.box[2] / 2, track.box[1] + track.box[3] / 2]
+            )
+            if tid in spans:
+                first, _, first_centre, _ = spans[tid]
+                spans[tid] = (first, rec.frame, first_centre, centre)
+            else:
+                spans[tid] = (rec.frame, rec.frame, centre, centre)
+
+    return spans
+
+
+def _reid_events(
+    ends: list[tuple[int, np.ndarray, int]],
+    starts: list[tuple[int, np.ndarray, int]],
+    radius: float,
+    gap: int,
+) -> int:
+    """Count probable ID switches.
+
+    A track that ends and another that begins nearby, shortly after, is the same
+    player re-identified rather than two players.
+
+    Args:
+        ends: (frame, centre, track ID) for every track end.
+        starts: (frame, centre, track ID) for every track start.
+        radius: Pixels within which the two positions count as the same place.
+        gap: Frames after a track ends within which a start still counts.
+
+    Returns:
+        Number of suspected switches.
+    """
+    events = 0
+    for end_frame, end_xy, end_id in ends:
+        for start_frame, start_xy, start_id in starts:
+            # A track cannot re-identify itself. Its own start is within range
+            # of its own end by construction, so this pair is always excluded.
+            if start_id == end_id:
+                continue
+            if start_frame < end_frame or start_frame - end_frame > gap:
+                continue
+            if float(np.linalg.norm(start_xy - end_xy)) <= radius:
+                events += 1
+    return events
+
+
+def summarise(
+    records: list[FrameRecord],
+    roster: int = 0,
+    reid_radius: float = REID_RADIUS_PX,
+    reid_gap: int = REID_GAP_FRAMES,
+) -> Metrics:
+    """Compute metrics from a run.
+
+    Args:
+        records: Frame records from ``run_pipeline``.
+        roster: Expected players on court, 0 to skip the roster check.
+        reid_radius: Pixels within which a re-ID is suspected.
+        reid_gap: Frames after a track ends within which a re-ID is suspected.
+
+    Returns:
+        The computed Metrics.
+    """
+    metrics = Metrics(roster=roster)
+    if not records:
+        metrics.notes.append("no frames processed")
+        return metrics
+
+    live_counts = [len(rec.tracks) for rec in records]
+    detection_counts = [len(rec.detections) for rec in records]
+    confidences = [det.confidence for rec in records for det in rec.detections]
+
+    duplicate_pairs = sum(_duplicate_pairs_in(rec) for rec in records)
+    duplicate_frames = sum(1 for rec in records if _duplicate_pairs_in(rec))
+    violation_frames = (
+        sum(1 for rec in records if len(rec.tracks) > roster) if roster else 0
+    )
+
+    spans = _track_spans(records)
+    # Only a track's final frame is an endpoint. Recording every frame it was
+    # live on would match almost every end against almost every start.
+    ends = [
+        (last, last_centre, tid) for tid, (last, _, _, last_centre) in spans.items()
+    ]
+    starts = [
+        (first, first_centre, tid) for tid, (first, _, first_centre, _) in spans.items()
+    ]
+    reid = _reid_events(ends, starts, reid_radius, reid_gap)
+    lengths = [last - first + 1 for first, last, _, _ in spans.values()]
+    metrics.frames = len(records)
+    metrics.frames_with_tracks = sum(1 for count in live_counts if count)
+    metrics.tracks = len(spans)
+    metrics.median_live = float(np.median(live_counts)) if live_counts else 0.0
+    metrics.peak_live = max(live_counts) if live_counts else 0
+    metrics.mean_detections = (
+        float(np.mean(detection_counts)) if detection_counts else 0.0
+    )
+    metrics.short_tracks = sum(1 for n in lengths if n < SHORT_TRACK_FRAMES)
+    metrics.long_tracks = sum(1 for n in lengths if n > LONG_TRACK_FRAMES)
+    metrics.median_track_length = float(np.median(lengths)) if lengths else 0.0
+    metrics.reid_events = reid
+    metrics.duplicate_frames = duplicate_frames
+    metrics.duplicate_pairs = duplicate_pairs
+    metrics.roster_violation_frames = violation_frames
+    metrics.mean_confidence = float(np.mean(confidences)) if confidences else 0.0
+
+    # Plain-language readings, so a number without context is not misread.
+    if metrics.frames_with_tracks < metrics.frames:
+        metrics.notes.append(
+            f"{metrics.frames - metrics.frames_with_tracks} frames had no tracks"
+        )
+    if roster:
+        if metrics.peak_live > roster:
+            metrics.notes.append(
+                f"peak {metrics.peak_live} tracks exceeds the {roster}-player roster"
+            )
+        if metrics.median_live < roster * 0.6:
+            metrics.notes.append(
+                f"median {metrics.median_live:.0f} tracks is low for a {roster}-player roster"
+            )
+    if metrics.short_tracks:
+        metrics.notes.append(
+            f"{metrics.short_tracks} of {metrics.tracks} tracks are fragments"
+        )
+
+    return metrics
+
+
+def compare(
+    left: Metrics, right: Metrics, left_label: str, right_label: str
+) -> list[str]:
+    """Describe how two runs differ, largest differences first.
+
+    Args:
+        left: Baseline metrics.
+        right: Candidate metrics.
+        left_label: Name of the baseline.
+        right_label: Name of the candidate.
+
+    Returns:
+        One line per metric that changed, phrased as better or worse.
+    """
+    # Lower is better for these; higher is better for the rest.
+    lower_better = {
+        "short_tracks",
+        "reid_events",
+        "duplicate_pairs",
+        "roster_violation_frames",
+    }
+    rows: list[tuple[str, float]] = []
+    for key in lower_better:
+        a, b = getattr(left, key), getattr(right, key)
+        if a != b:
+            rows.append((key, b - a))
+    for key in ("tracks", "median_live", "long_tracks", "mean_detections"):
+        a, b = getattr(left, key), getattr(right, key)
+        if a != b:
+            rows.append((key, b - a))
+
+    if not rows:
+        return [f"{left_label} and {right_label} produced identical metrics"]
+
+    lines = [f"{left_label} -> {right_label}"]
+    for key, delta in sorted(rows, key=lambda r: -abs(r[1])):
+        good = delta < 0 if key in lower_better else delta > 0
+        lines.append(f"  {'better ' if good else 'worse  '} {key}: {delta:+g}")
+    return lines
+
+
+__all__ = ["Metrics", "compare", "summarise"]

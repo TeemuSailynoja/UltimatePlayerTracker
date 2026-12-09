@@ -108,16 +108,31 @@ Not built. Current numbers come from ad hoc runs.
 ### Phase 5: Testing & Validation — PARTIAL
 
 #### Task 5.1: Unit testing
-No unit tests exist. `pytest` is configured and `test_yolov10_integration.py`
-provides a smoke check.
+`pytest` is configured. `tests/test_evaluation_metrics.py` covers the evaluation
+metrics (11 tests) and `test_yolov10_integration.py` remains a smoke check.
 
-**Status:** Not started
+**Status:** Partial — metrics covered, tracker and detectors not
 
 #### Task 5.2: Integration testing
 Full runs on `data/video/demo.mp4` (1367 frames) and `demo2.mp4` succeed on CPU
 and produce expected CSV and video output.
 
 **Status:** Partial — manual runs only, no automated regression
+
+#### Task 5.3: Tracking evaluation harness — DONE
+`evaluate.py` runs the real pipeline over a clip and reports plausibility and
+stability metrics that need no ground truth: tracks, median and peak simultaneous
+tracks, fragments, long tracks, re-ID events, duplicate detections, roster
+breaches and mean confidence. `--roster` supplies the 5v5/7v7 prior, `--json`
+saves a run and `--compare` diffs a later run against it.
+
+`evaluation/pipeline.py` mirrors `object_tracker.py`'s single-frame loop rather
+than re-implementing it. Verified against that pipeline's own CSV output on
+demo.mp4: yolo26n gives 36 tracks, median 7, peak 10, re-ID 4 and yolov10n 35,
+median 6, peak 10, re-ID 5 — identical to the independent CSV analysis.
+
+**Status:** Done for single-frame runs. Batch mode is not measured, and no
+metric yet uses ground truth.
 
 ---
 
