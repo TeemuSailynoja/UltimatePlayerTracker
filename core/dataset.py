@@ -60,27 +60,27 @@ class Dataset(object):
         self.batch_count = 0
 
     def load_annotations(self):
-    """
-    Loads and parses annotation data from the specified annotation file.
+        """
+        Loads and parses annotation data from the specified annotation file.
 
-    Depending on the dataset type (`converted_coco` or `yolo`), this method processes
-    annotations differently. The annotations include image paths and bounding box details,
-    which are used for object detection.
+        Depending on the dataset type (`converted_coco` or `yolo`), this method processes
+        annotations differently. The annotations include image paths and bounding box details,
+        which are used for object detection.
 
-    Returns:
-    - annotations (list): A list of annotation strings. Each string represents an image 
-      path followed by the bounding box details in the format:
-      "x_min,y_min,x_max,y_max,class_id", where:
-        - x_min, y_min: Top-left corner coordinates of the bounding box.
-        - x_max, y_max: Bottom-right corner coordinates of the bounding box.
-        - class_id: The class index of the detected object.
+        Returns:
+        - annotations (list): A list of annotation strings. Each string represents an image 
+          path followed by the bounding box details in the format:
+          "x_min,y_min,x_max,y_max,class_id", where:
+            - x_min, y_min: Top-left corner coordinates of the bounding box.
+            - x_max, y_max: Bottom-right corner coordinates of the bounding box.
+            - class_id: The class index of the detected object.
 
-    Notes:
-    - For `converted_coco`, lines with valid annotations are directly added to the list.
-    - For `yolo`, annotations are constructed by reading bounding box data from
-      accompanying `.txt` files, transforming YOLO format to the required format.
-    - Shuffles the annotation list to randomize the data order.
-    """
+        Notes:
+        - For `converted_coco`, lines with valid annotations are directly added to the list.
+        - For `yolo`, annotations are constructed by reading bounding box data from
+          accompanying `.txt` files, transforming YOLO format to the required format.
+        - Shuffles the annotation list to randomize the data order.
+        """
         with open(self.annot_path, "r") as f:
             txt = f.readlines()
             if self.dataset_type == "converted_coco":
@@ -119,7 +119,7 @@ class Dataset(object):
         return self
 
     def __next__(self):
-    """
+        """
     Generates the next batch of data for training or testing.
 
     This method creates batches of images, labels, and bounding box targets for
@@ -315,7 +315,7 @@ class Dataset(object):
         return image, bboxes
 
     def parse_annotation(self, annotation):
-    """
+        """
     Parses a single annotation entry to load and preprocess the corresponding image 
     and bounding boxes.
 
@@ -375,7 +375,7 @@ class Dataset(object):
         return image, bboxes
 
     def preprocess_true_boxes(self, bboxes):
-    """
+        """
     Prepares ground-truth bounding boxes for use in the YOLOv4 model.
 
     This method processes the input bounding boxes to create label tensors for
@@ -427,7 +427,7 @@ class Dataset(object):
             bbox_coor = bbox[:4]
             bbox_class_ind = bbox[4]
 
-            onehot = np.zeros(self.num_classes, dtype=np.float)
+            onehot = np.zeros(self.num_classes, dtype=np.float32)
             onehot[bbox_class_ind] = 1.0
             uniform_distribution = np.full(self.num_classes, 1.0 / self.num_classes)
             deta = 0.01
