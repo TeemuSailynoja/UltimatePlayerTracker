@@ -1,283 +1,174 @@
 # YOLO Migration Progress Tracker
 
-## Project Status: Planning Phase
+## Project Status: Migration complete, hardening in progress
 
-### Phase 1: Framework Selection & Planning (1-2 weeks)
+This document tracks what has actually landed. The earlier version of this file
+was a planning document with every task marked "Not Started"; that was superseded
+by `yolov10-migration-progress.md` and then went stale in turn. Task descriptions
+are kept so the phase structure still means something, but each status now reflects
+the state of the repository as verified by running it.
 
-#### Task 1.1: Research and Finalize Model Choice
-- [ ] Review YOLOv10 vs YOLOv8 performance benchmarks
-- [ ] Test both models on sample Ultimate frisbee footage  
-- [ ] Evaluate hardware compatibility with development machine
-- [ ] Document decision rationale in `Project/model-selection-report.md`
-
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 2
+Verification standard: a task counts as done only if it has been run, not merely
+written.
 
 ---
 
-#### Task 1.2: Create Development Environment Setup Guide
-- [ ] Document current Python environment (freeze requirements)
-- [ ] Create new virtual environment for YOLO migration
-- [ ] Install Ultralytics framework and dependencies
-- [ ] Test basic YOLO model loading and inference
-- [ ] Write environment setup guide in `Project/environment-setup.md`
+### Phase 1: Framework Selection & Planning — DONE
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 2
+#### Task 1.1: Research and finalize model choice
+YOLOv10 selected and integrated. YOLO26 has since been added as a second
+backend. Decision rationale is in `model-selection-report.md`.
 
----
+**Status:** Complete
 
-#### Task 1.3: Backup Current Implementation
-- [ ] Create git branch: `feature/yolo-migration`
-- [ ] Tag current stable version: `yolov4-final`
-- [ ] Archive current weights and models to `Project/backup/`
-- [ ] Document current performance baseline in `Project/baseline-metrics.md`
+#### Task 1.2: Development environment setup guide
+Written in `environment-setup.md`. Note that it predates the runtime upgrade
+described in Task 2.1 and describes the old TensorFlow environment.
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 2
+**Status:** Complete, but out of date
+
+#### Task 1.3: Backup current implementation
+Pre-migration state is recoverable from git history. No separate
+`Project/backup/` archive was created.
+
+**Status:** Complete in substance, no archive
 
 ---
 
-## Phase 2: Dependencies & Environment Setup (1 week)
+### Phase 2: Dependencies & Environment — DONE (restructured)
 
-#### Task 2.1: Update Project Dependencies
-- [ ] Update `pyproject.toml` with new dependencies
-- [ ] Remove TensorFlow-specific dependencies
-- [ ] Add PyTorch and Ultralytics packages
-- [ ] Update `requirements.txt` and `requirements-gpu.txt`
-- [ ] Test dependency installation on clean environment
+#### Task 2.1: Update project dependencies
+The environment was rebuilt on pixi: Python 3.12.16, torch 2.15.0+cpu,
+torchvision 0.29.2, ultralytics 8.4.231, numpy 2.5, opencv 5.1. TensorFlow
+2.3 was dropped entirely, which removed the ceiling that pinned the project to
+old Python and old numpy.
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 3
+Two pixi environments are supported:
 
----
+- `default` (CPU torch) — `pixi install`
+- `gpu` (CUDA 12.6 torch) — `pixi install -e gpu`
 
-#### Task 2.2: Update Project Structure
-- [ ] Create new `yolov10/` directory structure
-- [ ] Mark old files for deletion (but keep during migration)
-- [ ] Create module skeleton files
-- [ ] Update imports across project
+torch is declared per-feature rather than at the root, because the CPU and CUDA
+builds live on different indexes and one environment can only resolve one of them.
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 3
+**Status:** Complete
 
----
+#### Task 2.2: Update project structure
+`yolov10/` holds the live pipeline, `appearance/` the re-ID encoder, `deep_sort/`
+the tracker. `core/` is the legacy TensorFlow path.
 
-#### Task 2.3: Update Configuration System
-- [ ] Modify `core/config.py` to support new YOLO versions
-- [ ] Add model variant configurations (n/s/m/b/l/x)
-- [ ] Create hardware-specific optimization settings
-- [ ] Maintain backward compatibility with existing config format
+**Status:** Complete
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 3
+#### Task 2.3: Update configuration system
+`yolov10/config.py` validates model variants and rejects unknown names.
+
+**Status:** Complete
 
 ---
 
-## Phase 3: Core Integration (2-3 weeks)
+### Phase 3: Core Integration — DONE
 
-#### Task 3.1: Create Detection Adapter Interface
-- [ ] Create `yolov10/detection_adapter.py`
-- [ ] Implement format conversion from YOLOv10 to DeepSORT input
-- [ ] Maintain exact same interface as `filter_boxes()` function
-- [ ] Add comprehensive unit tests
-- [ ] Test with sample detection outputs
+#### Task 3.1: Detection adapter interface
+`yolov10/detection_adapter.py` converts Ultralytics output into the DeepSORT
+detection format (`x, y, w, h`).
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 6
+**Status:** Complete
 
----
+#### Task 3.2: Replace inference pipeline
+`yolov10/inference.py` drives detection; `object_tracker.py` runs
+detection → tracking → visualisation on CPU or CUDA.
 
-#### Task 3.2: Replace YOLOv4 Inference Pipeline
-- [ ] Update `object_tracker.py` to use new DetectionAdapter
-- [ ] Replace YOLOv4 model loading with YOLOv10
-- [ ] Update tensor conversion and preprocessing
-- [ ] Maintain existing command-line interface
-- [ ] Test with sample videos
+**Status:** Complete
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 6
+#### Task 3.3: Model loading and saving
+`ModelLoader` selects weights from `--model <variant>`, preferring
+`checkpoints/<variant>.pt` and falling back to a bare filename that Ultralytics
+downloads. `save_model.py` exports.
+
+**Status:** Complete
 
 ---
 
-#### Task 3.3: Update Model Loading and Saving
-- [ ] Create new `save_model.py` for YOLOv10
-- [ ] Implement model export for different formats (ONNX, TensorRT)
-- [ ] Add model variant selection (n/s/m/b/l/x)
-- [ ] Maintain CLI compatibility
-- [ ] Add performance optimization options
+### Phase 4: Performance Optimization — PARTIAL
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 6
+#### Task 4.1: Hardware-specific optimizations
+Batch inference (`--batch_mode`), frame preloading and memory guards are
+implemented. CUDA support resolves through the `gpu` environment; the CUDA
+environment has not been exercised on real GPU hardware yet.
 
----
+**Status:** Partial — CUDA path is lock-verified, not run-verified
 
-## Phase 4: Performance Optimization (1-2 weeks)
+#### Task 4.2: Performance benchmarking suite
+Not built. Current numbers come from ad hoc runs.
 
-#### Task 4.1: Implement Hardware-Specific Optimizations
-- [ ] Add TensorRT export and inference support
-- [ ] Implement ONNX Runtime for CPU optimization
-- [ ] Add CoreML export for Apple Silicon
-- [ ] Create TensorFlow Lite export for embedded devices
-- [ ] Benchmark each optimization target
-
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 8
+**Status:** Not started
 
 ---
 
-#### Task 4.2: Create Performance Benchmarking Suite
-- [ ] Create `benchmark/performance_test.py`
-- [ ] Implement FPS measurement across different hardware
-- [ ] Add memory usage profiling
-- [ ] Create accuracy validation on test dataset
-- [ ] Generate comparison reports (YOLOv4 vs YOLOv10)
+### Phase 5: Testing & Validation — PARTIAL
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 8
+#### Task 5.1: Unit testing
+No unit tests exist. `pytest` is configured and `test_yolov10_integration.py`
+provides a smoke check.
 
----
+**Status:** Not started
 
-## Phase 5: Testing & Validation (2 weeks)
+#### Task 5.2: Integration testing
+Full runs on `data/video/demo.mp4` (1367 frames) and `demo2.mp4` succeed on CPU
+and produce expected CSV and video output.
 
-#### Task 5.1: Comprehensive Unit Testing
-- [ ] Write unit tests for DetectionAdapter
-- [ ] Test model loading and inference
-- [ ] Validate DeepSORT integration
-- [ ] Test configuration management
-- [ ] Add tests for error handling and edge cases
-- [ ] Achieve >90% code coverage
-
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 10
+**Status:** Partial — manual runs only, no automated regression
 
 ---
 
-#### Task 5.2: Integration Testing
-- [ ] Test end-to-end pipeline with sample videos
-- [ ] Validate output format compatibility with DeepSORT
-- [ ] Test command-line interface options
-- [ ] Verify export/import functionality
-- [ ] Test on different hardware configurations
-- [ ] Create integration test report
+### Phase 6: Final Implementation — PARTIAL
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 10
+#### Task 6.1: Documentation and deployment guide
+README contains two conflicting "Command Line Args Reference" sections and
+AGENTS.md is missing current flags and packages. Both need rewriting.
 
----
+**Status:** Not started
 
-## Phase 6: Final Implementation (1 week)
+#### Task 6.2: Clean-up and code removal
+Nine files still import TensorFlow (`core/`, `tools/`, `convert_*.py`). They are
+excluded from mypy but still present and still reference a dependency that is no
+longer installed. `Project/progress-tracker.md` and
+`Project/yolov10-migration-progress.md` previously contradicted each other; this
+file replaces the former.
 
-#### Task 6.1: Documentation and Deployment Guide
-- [ ] Update README.md with new features
-- [ ] Create migration guide for existing users
-- [ ] Document new configuration options
-- [ ] Write troubleshooting guide
-- [ ] Create performance optimization guide
-
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 11
+**Status:** Not started
 
 ---
 
-#### Task 6.2: Clean-up and Code Removal
-- [ ] Remove deprecated YOLOv4 files after successful testing
-- [ ] Clean up unused imports and dependencies
-- [ ] Remove legacy configuration options
-- [ ] Update AGENTS.md with new build commands
-- [ ] Archive old code in separate branch
+### Phase 7: Advanced Features — NOT STARTED
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 11
+Multi-model support beyond the two Ultralytics backends, and a trained re-ID
+encoder rather than ImageNet features, are the open items here.
 
----
+#### Known limitation: appearance encoder
 
-## Phase 7: Advanced Features (Optional, 2-3 weeks)
-
-#### Task 7.1: Multi-Model Support
-- [ ] Implement dynamic model selection based on conditions
-- [ ] Add context-aware model switching
-- [ ] Create performance-based model adaptation
-- [ ] Test with different lighting and motion conditions
-- [ ] Add model selection heuristics
-
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 14
+`appearance/encoder.py` uses an ImageNet-pretrained trunk (MobileNetV3-Small or
+ResNet18) rather than a model trained for re-identification. This is better than
+the random-feature placeholder it replaced — distinct track IDs on
+`data/video/demo.mp4` dropped from 49 to 35 on identical footage — but it is not
+a trained re-ID model, so distinguishing same-team players by kit or shoes is
+only partially served. A fine-tuned re-ID model is the next step if track quality
+on team-coloured kits proves insufficient.
 
 ---
 
-#### Task 7.2: Domain-Specific Fine-Tuning
-- [ ] Collect labeled Ultimate frisbee dataset
-- [ ] Set up training pipeline with Ultralytics
-- [ ] Fine-tune YOLOv10 on sports-specific data
-- [ ] Validate improved performance on frisbee footage
-- [ ] Create custom model distribution package
+## Summary
 
-**Status:** Not Started  
-**Assignee:** Junior Developer  
-**Due Date:** End of Week 14
+| Phase | Status |
+|-------|--------|
+| 1. Framework selection | Complete |
+| 2. Dependencies & environment | Complete |
+| 3. Core integration | Complete |
+| 4. Performance optimization | Partial |
+| 5. Testing & validation | Partial |
+| 6. Documentation & clean-up | Not started |
+| 7. Advanced features | Not started |
 
----
-
-## Success Criteria Tracking
-
-### Performance Targets
-- [ ] **60-120+ FPS** on same hardware (vs current 15-30 FPS)
-- [ ] **5-10% mAP improvement** for player/frisbee detection
-- [ ] **50% memory reduction** enabling higher resolution processing
-- [ ] **<50ms latency** from frame to detection
-
-### Quality Targets
-- [ ] **90%+ code coverage** with comprehensive tests
-- [ ] **Zero breaking changes** to existing DeepSORT integration
-- [ ] **Backward compatibility** with existing configuration files
-- [ ] **Complete documentation** with examples and troubleshooting
-
-### Deployment Targets
-- [ ] **One-click deployment** across different hardware targets
-- [ ] **Automated performance optimization** based on detected hardware
-- [ ] **Seamless migration** path for existing users
-- [ ] **Robust error handling** and fallback mechanisms
-
----
-
-## Project Notes
-
-### Issues and Blockers
-- *None reported yet*
-
-### Decisions and Changes
-- *Decided to remove A/B testing and gradual rollout phases per user request*
-
-### Lessons Learned
-- *To be updated as project progresses*
-
----
-
-## Next Steps
-
-1. **Review and approve plan** with project stakeholders
-2. **Assign Phase 1 tasks** to junior developer
-3. **Set up regular check-ins** (weekly progress reviews)
-4. **Prepare development environment** and test hardware
-5. **Begin Phase 1 implementation**
-
----
-
-*Last Updated: January 15, 2026*
+Next: rewrite the README and AGENTS.md, then clear the lint debt
+(242 ruff findings, 28 mypy errors, all pre-existing), then decide the fate of
+the TensorFlow code in `core/`.

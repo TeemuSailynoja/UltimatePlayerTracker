@@ -34,9 +34,29 @@ pytest = ">=8.0"
 index-strategy = "unsafe-best-match"
 
 [tool.pixi.pypi-dependencies]
+ultralytics = ">=8.4"
+
+# torch comes from a feature, never from the root: the two builds live on
+# different indexes and an environment may only resolve one of them.
+[tool.pixi.feature.cpu.pypi-options]
+index-strategy = "unsafe-best-match"
+
+[tool.pixi.feature.cpu.pypi-dependencies]
 torch = { version = ">=2.5", index = "https://download.pytorch.org/whl/cpu" }
 torchvision = { version = ">=0.20", index = "https://download.pytorch.org/whl/cpu" }
-ultralytics = ">=8.4"
+
+[tool.pixi.feature.gpu.pypi-options]
+index-strategy = "unsafe-best-match"
+
+[tool.pixi.feature.gpu.pypi-dependencies]
+torch = { version = ">=2.5", index = "https://download.pytorch.org/whl/cu126" }
+torchvision = { version = ">=0.20", index = "https://download.pytorch.org/whl/cu126" }
+
+# "cpu" is also the default environment, so a bare `pixi install` gets the
+# CPU build. Use `pixi install -e gpu` for the CUDA wheels.
+[tool.pixi.environments]
+default = { features = ["cpu"] }
+gpu = { features = ["gpu"] }
 
 [tool.pixi.tasks]
 format = "ruff format ."
@@ -73,15 +93,4 @@ line-ending = "auto"
 exclude = ["core/", "tools/", "convert_trt.py", "convert_tflite.py"]
 ignore_missing_imports = true
 
-# ---------------------------------------------------------------------------
-# GPU builds
-#
-# To use the RTX GPU instead of the CPU wheels, replace the torch/torchvision
-# entries in [tool.pixi.pypi-dependencies] above with:
-#
-#   torch = { version = ">=2.5", index = "https://download.pytorch.org/whl/cu124" }
-#   torchvision = { version = ">=0.20", index = "https://download.pytorch.org/whl/cu124" }
-#
-# then run `pixi update torch torchvision`. This pulls several GB of CUDA
-# libraries, which matters on a nearly-full disk.
 # ---------------------------------------------------------------------------
