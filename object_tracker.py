@@ -11,6 +11,9 @@ from absl.flags import FLAGS
 # from PIL import Image  # Not needed in batch mode
 from tqdm import tqdm
 
+# appearance embeddings for DeepSORT re-identification
+from appearance import AppearanceEncoder
+
 # deep sort imports
 from deep_sort import nn_matching, preprocessing
 from deep_sort.detection import Detection
@@ -37,6 +40,12 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="ultralytics.*"
 flags.DEFINE_string("framework", "yolov10", "(yolov10, yolo26, tf, tflite, trt")
 flags.DEFINE_string(
     "weights", "", "path to weights file (default: the weights for --model)"
+)
+flags.DEFINE_enum(
+    "reid_model",
+    "mobilenetv3_small",
+    ["mobilenetv3_small", "resnet18"],
+    "appearance model used for DeepSORT re-identification",
 )
 flags.DEFINE_integer("size", 640, "resize images to")
 flags.DEFINE_boolean("tiny", False, "yolo or yolo-tiny (deprecated for yolov10)")
@@ -358,9 +367,10 @@ def process_video_batch(
                 tracker.update(detections_list)
                 timings["deepsort_processing"].append(time.time() - deepsort_start)
 
-                # Drawing for output video
+                # Drawing for output video. Frames stay in BGR throughout: that
+                # is what cv2 draws and writes, and what Ultralytics expects.
                 draw_start = time.time()
-                frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                frame_bgr = frame
 
                 # Initialize color map
                 cmap = plt.get_cmap("tab20b")
@@ -375,7 +385,7 @@ def process_video_batch(
                     color = colors[int(track.track_id) % len(colors)]
                     color = [i * 255 for i in color]
                     cv2.rectangle(
-                        frame_rgb,
+                        frame_bgr,
                         (int(bbox[0]), int(bbox[1])),
                         (int(bbox[2]), int(bbox[3])),
                         color,
@@ -385,7 +395,7 @@ def process_video_batch(
                     # Add label with track ID
                     label = f"{class_name[0] + '-' + str(track.track_id) if len(class_name) > 0 else f'track-{track.track_id}'}"
                     cv2.rectangle(
-                        frame_rgb,
+                        frame_bgr,
                         (int(bbox[0]), int(bbox[1] - 30)),
                         (
                             int(bbox[0])
@@ -396,7 +406,7 @@ def process_video_batch(
                         -1,
                     )
                     cv2.putText(
-                        frame_rgb,
+                        frame_bgr,
                         label,
                         (int(bbox[0]), int(bbox[1] - 10)),
                         0,
@@ -415,7 +425,6 @@ def process_video_batch(
 
                 # Save frame if output specified
                 if output_path:
-                    frame_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
                     out.write(frame_bgr)
 
                 pbar.update(1)
@@ -458,6 +467,25 @@ def process_video_batch(
         print(f"{'Speedup vs sequential':20}: {speedup:.2f}x")
 
 
+def csv_path(output_df: str, tiny: bool) -> str:
+    """
+    Resolve the CSV output path for --output_df.
+
+    --output_df takes a path without an extension, but a path that already ends
+    in .csv is left alone so --output_df out/players.csv does not become
+    out/players.csv.csv.
+
+    Args:
+        output_df: Base path from the flag.
+        tiny: Whether the deprecated --tiny suffix applies.
+
+    Returns:
+        Path to write the CSV to.
+    """
+    base = output_df[:-4] if output_df.lower().endswith(".csv") else output_df
+    return base + ("-tiny" if tiny else "") + ".csv"
+
+
 def main(_argv):
     # Definition of the parameters
     max_cosine_distance = 0.4
@@ -465,17 +493,9 @@ def main(_argv):
     nms_max_overlap = 1.0
 
     # initialize deep sort
-    # For YOLOv10 testing, use a simple mock encoder
-    # In production, this should be replaced with a PyTorch-based encoder
-    def mock_encoder(image, boxes):
-        """Mock encoder that generates random features for testing."""
-        import numpy as np
-
-        return np.random.rand(len(boxes), 128).astype(np.float32)
-
-    encoder = mock_encoder
-    # model_filename = "model_data/mars-small128.pb"
-    # encoder = gdet.create_box_encoder(model_filename, batch_size=1)
+    # Appearance encoder: without it DeepSORT can only separate players by
+    # motion and IoU, which cannot tell two players on the same team apart.
+    encoder = AppearanceEncoder(model_name=FLAGS.reid_model, device=FLAGS.device)
     # calculate cosine distance metric
     metric = nn_matching.NearestNeighborDistanceMetric(
         "cosine", max_cosine_distance, nn_budget
@@ -618,9 +638,7 @@ def main(_argv):
     # while video is running
     while True:
         return_value, frame = vid.read()
-        if return_value:
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        else:
+        if not return_value:
             print("Video has ended or failed, try a different video format!")
             break
         frame_num += 1
@@ -752,7 +770,6 @@ def main(_argv):
         pbar.set_description(f"Processing frames - FPS: {round(fps, 1)}")
         pbar.update(1)
         result = np.asarray(frame)
-        result = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
 
         if not FLAGS.dont_show:
             cv2.imshow("Output Video", result)
@@ -763,32 +780,32 @@ def main(_argv):
 
         # if output_df flag is set, save player locations as csv.
         if FLAGS.output_df:
-            out_df = out_df.append(
-                pd.Series(
+            # DataFrame.append was removed in pandas 2.0; assign the row by index.
+            confirmed = [
+                track for track in tracker.tracks if track.is_confirmed() and track.time_since_update <= 1
+            ]
+            row = pd.DataFrame(
+                [
                     {
                         **{
                             track.get_class() + "-" + str(track.track_id) + "x": int(
                                 0.5 * (track.to_tlbr()[0] + track.to_tlbr()[2])
                             )
-                            for track in tracker.tracks
-                            if (track.is_confirmed() and track.time_since_update <= 1)
+                            for track in confirmed
                         },
                         **{
                             track.get_class()
                             + "-"
                             + str(track.track_id)
                             + "y": track.to_tlbr()[3]
-                            for track in tracker.tracks
-                            if (track.is_confirmed() and track.time_since_update <= 1)
+                            for track in confirmed
                         },
-                    },
-                    name=frame_num,
-                ),
-                ignore_index=True,
+                    }
+                ],
+                index=[frame_num],
             )
-            out_df.to_csv(
-                f"{FLAGS.output_df}" + ("-tiny" if FLAGS.tiny else "") + ".csv"
-            )
+            out_df = pd.concat([out_df, row])
+            out_df.to_csv(csv_path(FLAGS.output_df, FLAGS.tiny))
 
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
