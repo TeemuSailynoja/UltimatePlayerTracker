@@ -39,8 +39,9 @@
    ```python
    # OLD (YOLOv4):
    from core.yolov4 import filter_boxes
+
    saved_model_loaded = tf.saved_model.load(FLAGS.weights, tags=[tag_constants.SERVING])
-   
+
    # NEW (YOLOv10):
    from yolov10.model_loader import ModelLoader
    from yolov10.inference import YOLOv10Inference
@@ -66,7 +67,8 @@
        input_layer = tf.keras.layers.Input([FLAGS.input_size, FLAGS.input_size, 3])
        # ... complex TensorFlow graph construction
        model.save(FLAGS.output)
-   
+
+
    # NEW: YOLOv10 model handling
    def save_yolov10_model():
        model_loader = ModelLoader(model_variant=FLAGS.model)

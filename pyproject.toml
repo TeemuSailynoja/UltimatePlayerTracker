@@ -82,6 +82,14 @@ ignore = ["E501"]
 "convert_trt.py" = ["E402", "F841"]
 "core/common.py" = ["E702"]
 
+# Dormant TensorFlow YOLOv4 path. These modules cannot run (TensorFlow is no
+# longer installed) and their fate -- delete or revive -- is undecided, so the
+# rules that fire only there are suppressed rather than "fixed" in code nobody
+# can execute. Revisit this list when that decision is made.
+"core/**" = ["B006", "B007", "B008", "E741", "UP031"]
+"tools/**" = ["B008", "B904", "B905", "UP031"]
+"convert_tflite.py" = ["UP031"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"

@@ -5,7 +5,7 @@ Configuration management for YOLO26 models and detection parameters.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
@@ -19,7 +19,7 @@ class YOLO26Config:
 
     # Model Configuration
     model_variant: str = "yolo26s"  # n, s, m, l, x
-    model_path: Optional[str] = None  # Custom model path
+    model_path: str | None = None  # Custom model path
     confidence_threshold: float = 0.30  # Optimized for YOLO26
     iou_threshold: float = 0.45
 
@@ -43,8 +43,8 @@ class YOLO26Config:
     progressive_loss: bool = True  # ProgLoss for better accuracy
 
     # Class Filtering (for Ultimate frisbee)
-    target_classes: List[int] = None  # None = all classes
-    class_names: Dict[int, str] = None
+    target_classes: list[int] | None = None  # None = all classes
+    class_names: dict[int, str] | None = None
 
     # Export Configuration
     export_format: str = "onnx"  # onnx, torchscript, coreml, tflite
@@ -92,7 +92,7 @@ class YOLO26Config:
             return "cpu"
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Any]) -> "YOLO26Config":
+    def from_dict(cls, config_dict: dict[str, Any]) -> "YOLO26Config":
         """Create configuration from dictionary."""
         return cls(**config_dict)
 
@@ -119,7 +119,7 @@ class YOLO26Config:
 
         return cls(**config_dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert configuration to dictionary."""
         return {
             "model_variant": self.model_variant,
@@ -173,7 +173,7 @@ class YOLO26Config:
 
         return True
 
-    def get_model_info(self) -> Dict[str, Any]:
+    def get_model_info(self) -> dict[str, Any]:
         """Get model variant information."""
         model_specs = {
             "yolo26n": {

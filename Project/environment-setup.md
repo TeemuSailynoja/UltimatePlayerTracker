@@ -167,12 +167,13 @@ if torch.cuda.is_available():
 from ultralytics import YOLO
 
 # Test model loading (will download default model)
-model = YOLO('yolov10n.pt')
+model = YOLO("yolov10n.pt")
 print(f"YOLOv10 model loaded successfully")
 print(f"Model info: {model.info()}")
 
 # Test inference on dummy image
 import numpy as np
+
 dummy_image = np.random.randint(0, 255, (640, 640, 3), dtype=np.uint8)
 results = model(dummy_image)
 print(f"Inference test completed")
@@ -327,23 +328,27 @@ pip install opencv-python>=4.8.0
 # Symptoms: Model download fails or times out
 # Solution: Download models manually or set cache directory
 import os
-os.environ['ULTRALYTICS_CACHE'] = '/path/to/cache/directory'
+
+os.environ["ULTRALYTICS_CACHE"] = "/path/to/cache/directory"
 ```
 
 #### 4. Memory Issues on Limited Hardware
 ```python
 # Solutions for low-memory systems:
 # 1. Use smaller model variants
-model = YOLO('yolov10n.pt')  # Use 'n' variant
+model = YOLO("yolov10n.pt")  # Use 'n' variant
 
 # 2. Reduce batch size
 results = model(image, batch=1)
 
 # 3. Use CPU fallback if needed
-if torch.cuda.is_available() and torch.cuda.get_device_properties(0).total_memory < 4000000000:
-    device = 'cpu'
+if (
+    torch.cuda.is_available()
+    and torch.cuda.get_device_properties(0).total_memory < 4000000000
+):
+    device = "cpu"
 else:
-    device = 'cuda'
+    device = "cuda"
 ```
 
 ## Development Workflow

@@ -119,21 +119,24 @@ class AppearanceEncoder:
             are zeros: they score a cosine distance of 1.0 against everything,
             so DeepSORT falls back to motion and IoU for those detections.
         """
-        boxes = np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
-        if boxes.size == 0:
+        box_array = np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
+        if box_array.size == 0:
             return np.zeros((0, self.feature_dim), dtype=np.float32)
 
-        crops: list[np.ndarray | None] = []
-        for box in boxes:
+        crops: dict[int, np.ndarray] = {}
+        for index, box in enumerate(box_array):
             crop = self._crop(image, box)
-            crops.append(None if crop is None else self._resize(crop))
+            if crop is not None:
+                crops[index] = self._resize(crop)
 
-        valid = [i for i, crop in enumerate(crops) if crop is not None]
+        valid = sorted(crops)
         if not valid:
-            logger.warning("No encodable boxes in frame (%d detections)", len(boxes))
-            return np.zeros((len(boxes), self.feature_dim), dtype=np.float32)
+            logger.warning(
+                "No encodable boxes in frame (%d detections)", len(box_array)
+            )
+            return np.zeros((len(box_array), self.feature_dim), dtype=np.float32)
 
-        features = np.zeros((len(boxes), self.feature_dim), dtype=np.float32)
+        features = np.zeros((len(box_array), self.feature_dim), dtype=np.float32)
         for start in range(0, len(valid), self.batch_size):
             indices = valid[start : start + self.batch_size]
             batch = np.stack([crops[i] for i in indices])

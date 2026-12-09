@@ -144,7 +144,7 @@ class NearestNeighborDistanceMetric:
             A list of targets that are currently present in the scene.
 
         """
-        for feature, target in zip(features, targets):
+        for feature, target in zip(features, targets, strict=True):
             self.samples.setdefault(target, []).append(feature)
             if self.budget is not None:
                 self.samples[target] = self.samples[target][-self.budget :]

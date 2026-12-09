@@ -5,7 +5,7 @@ Configuration management for YOLOv10 models and detection parameters.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
@@ -19,7 +19,7 @@ class YOLOv10Config:
 
     # Model Configuration
     model_variant: str = "yolov10s"  # n, s, m, b, l, x
-    model_path: Optional[str] = None  # Custom model path
+    model_path: str | None = None  # Custom model path
     confidence_threshold: float = 0.25
     iou_threshold: float = 0.45
 
@@ -38,8 +38,8 @@ class YOLOv10Config:
     max_det: int = 300  # Maximum detections per image
 
     # Class Filtering (for Ultimate frisbee)
-    target_classes: List[int] = None  # None = all classes
-    class_names: Dict[int, str] = None
+    target_classes: list[int] | None = None  # None = all classes
+    class_names: dict[int, str] | None = None
 
     # Export Configuration
     export_format: str = "onnx"  # onnx, torchscript, coreml, tflite
@@ -87,7 +87,7 @@ class YOLOv10Config:
             return "cpu"
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Any]) -> "YOLOv10Config":
+    def from_dict(cls, config_dict: dict[str, Any]) -> "YOLOv10Config":
         """Create configuration from dictionary."""
         return cls(**config_dict)
 
@@ -114,7 +114,7 @@ class YOLOv10Config:
 
         return cls(**config_dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert configuration to dictionary."""
         return {
             "model_variant": self.model_variant,
@@ -166,7 +166,7 @@ class YOLOv10Config:
 
         return True
 
-    def get_model_info(self) -> Dict[str, Any]:
+    def get_model_info(self) -> dict[str, Any]:
         """Get model variant information."""
         model_specs = {
             "yolov10n": {"params": "2.3M", "flops": "6.7B", "map": "39.5"},

@@ -6,7 +6,7 @@ Provides inference functionality for YOLO26 models with NMS-free optimization an
 
 import logging
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import cv2
 import numpy as np
@@ -53,7 +53,7 @@ class YOLO26Inference:
 
         return image
 
-    def infer_single(self, image: np.ndarray) -> List[Dict[str, Any]]:
+    def infer_single(self, image: np.ndarray) -> list[dict[str, Any]]:
         """
         Run inference on a single image with NMS-free optimization.
 
@@ -97,7 +97,7 @@ class YOLO26Inference:
             logger.error(f"Inference failed: {e}")
             raise
 
-    def infer_batch(self, images: List[np.ndarray]) -> List[List[Dict[str, Any]]]:
+    def infer_batch(self, images: list[np.ndarray]) -> list[list[dict[str, Any]]]:
         """
         Run inference on a batch of images with YOLO26 optimizations.
 
@@ -146,7 +146,7 @@ class YOLO26Inference:
             logger.error(f"Batch inference failed: {e}")
             raise
 
-    def _process_results(self, result) -> List[Dict[str, Any]]:
+    def _process_results(self, result) -> list[dict[str, Any]]:
         """
         Process YOLO26 results into standard format with NMS-free indicators.
 
@@ -190,7 +190,7 @@ class YOLO26Inference:
             return self.config.class_names[class_id]
         return f"class_{class_id}"
 
-    def get_performance_stats(self) -> Dict[str, float]:
+    def get_performance_stats(self) -> dict[str, float]:
         """
         Get inference performance statistics with YOLO26 benefits.
 
@@ -237,7 +237,7 @@ class YOLO26Inference:
 
     def detect_video_frame(
         self, frame: np.ndarray
-    ) -> Tuple[List[Dict[str, Any]], np.ndarray]:
+    ) -> tuple[list[dict[str, Any]], np.ndarray]:
         """
         Detect objects in a video frame with YOLO26 optimizations and return annotated frame.
 
@@ -258,7 +258,7 @@ class YOLO26Inference:
         return detections, annotated_frame
 
     def _annotate_frame(
-        self, frame: np.ndarray, detections: List[Dict[str, Any]]
+        self, frame: np.ndarray, detections: list[dict[str, Any]]
     ) -> np.ndarray:
         """
         Annotate frame with detection results and YOLO26 indicators.
@@ -339,7 +339,7 @@ class YOLO26Inference:
 
         logger.info("YOLO26 optimized for real-time processing")
 
-    def get_optimization_summary(self) -> Dict[str, Any]:
+    def get_optimization_summary(self) -> dict[str, Any]:
         """
         Get summary of YOLO26 optimizations being used.
 

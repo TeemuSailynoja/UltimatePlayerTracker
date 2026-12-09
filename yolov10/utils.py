@@ -5,7 +5,7 @@ Helper functions for YOLOv10 integration and common operations.
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 import cv2
 import numpy as np
@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 
 def letterbox_image(
     image: np.ndarray,
-    new_shape: Union[int, Tuple[int, int]] = 640,
-    color: Tuple[int, int, int] = (114, 114, 114),
-) -> Tuple[np.ndarray, float, Tuple[int, int]]:
+    new_shape: int | tuple[int, int] = 640,
+    color: tuple[int, int, int] = (114, 114, 114),
+) -> tuple[np.ndarray, float, tuple[float, float]]:
     """
     Resize and pad image while maintaining aspect ratio.
 
@@ -44,7 +44,8 @@ def letterbox_image(
 
     # Compute padding
     new_unpad = int(round(w * scale)), int(round(h * scale))
-    pad_w, pad_h = new_w - new_unpad[0], new_h - new_unpad[1]
+    pad_w = float(new_w - new_unpad[0])
+    pad_h = float(new_h - new_unpad[1])
 
     # Divide padding into two sides
     pad_w /= 2
@@ -65,7 +66,7 @@ def letterbox_image(
 
 
 def scale_boxes(
-    boxes: np.ndarray, image_shape: Tuple[int, int], input_shape: Tuple[int, int]
+    boxes: np.ndarray, image_shape: tuple[int, int], input_shape: tuple[int, int]
 ) -> np.ndarray:
     """
     Scale boxes from input image space to original image space.
@@ -140,7 +141,7 @@ def xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     return converted
 
 
-def clip_boxes(boxes: np.ndarray, image_shape: Tuple[int, int]) -> np.ndarray:
+def clip_boxes(boxes: np.ndarray, image_shape: tuple[int, int]) -> np.ndarray:
     """
     Clip bounding boxes to image boundaries.
 
@@ -196,7 +197,7 @@ def calculate_iou(box1: np.ndarray, box2: np.ndarray) -> float:
 
 def non_max_suppression(
     boxes: np.ndarray, scores: np.ndarray, iou_threshold: float = 0.45
-) -> List[int]:
+) -> list[int]:
     """
     Perform Non-Maximum Suppression on bounding boxes.
 
@@ -235,8 +236,8 @@ def non_max_suppression(
 
 def draw_detections(
     image: np.ndarray,
-    detections: List[Dict[str, Any]],
-    class_colors: Optional[Dict[str, Tuple[int, int, int]]] = None,
+    detections: list[dict[str, Any]],
+    class_colors: dict[str, tuple[int, int, int]] | None = None,
 ) -> np.ndarray:
     """
     Draw detections on image.
@@ -315,7 +316,7 @@ def validate_image_format(image: np.ndarray) -> bool:
     return True
 
 
-def get_model_memory_usage(model_info: Dict[str, Any]) -> str:
+def get_model_memory_usage(model_info: dict[str, Any]) -> str:
     """
     Get human-readable model memory usage information.
 
@@ -331,7 +332,7 @@ def get_model_memory_usage(model_info: Dict[str, Any]) -> str:
     return f"Parameters: {params}, FLOPs: {flops}"
 
 
-def log_detection_summary(detections: List[Dict[str, Any]]) -> None:
+def log_detection_summary(detections: list[dict[str, Any]]) -> None:
     """
     Log a summary of detections.
 
@@ -342,7 +343,7 @@ def log_detection_summary(detections: List[Dict[str, Any]]) -> None:
         logger.info("No detections found")
         return
 
-    class_counts = {}
+    class_counts: dict[str, int] = {}
     total_confidence = 0.0
 
     for det in detections:
@@ -362,7 +363,7 @@ def log_detection_summary(detections: List[Dict[str, Any]]) -> None:
         logger.info(f"  {class_name}: {count}")
 
 
-def optimize_inference_settings(hardware_info: Dict[str, Any]) -> Dict[str, Any]:
+def optimize_inference_settings(hardware_info: dict[str, Any]) -> dict[str, Any]:
     """
     Optimize inference settings based on hardware capabilities.
 

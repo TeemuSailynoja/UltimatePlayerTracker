@@ -5,7 +5,7 @@ Converts YOLO26 output to DeepSORT compatible format with NMS-free optimizations
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -22,7 +22,7 @@ class DetectionAdapter:
 
     def __init__(
         self,
-        target_classes: Optional[List[str]] = None,
+        target_classes: list[str] | None = None,
         confidence_threshold: float = 0.30,  # Optimized for YOLO26
         nms_free: bool = True,  # YOLO26 default
     ):
@@ -48,8 +48,8 @@ class DetectionAdapter:
         self.reverse_mapping = {v: k for k, v in self.class_mapping.items()}
 
     def convert_to_deepsort_format(
-        self, detections: List[Dict[str, Any]]
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+        self, detections: list[dict[str, Any]]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         """
         Convert YOLO26 detections to DeepSORT compatible format.
 
@@ -113,8 +113,8 @@ class DetectionAdapter:
         return bboxes_array, scores_array, classes_array, num_objects
 
     def filter_by_class(
-        self, detections: List[Dict[str, Any]], allowed_classes: List[str]
-    ) -> List[Dict[str, Any]]:
+        self, detections: list[dict[str, Any]], allowed_classes: list[str]
+    ) -> list[dict[str, Any]]:
         """
         Filter detections to only include specified classes.
 
@@ -128,8 +128,8 @@ class DetectionAdapter:
         return [det for det in detections if det["class_name"] in allowed_classes]
 
     def filter_ultimate_frisbee_objects(
-        self, detections: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
+        self, detections: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         """
         Filter detections for Ultimate frisbee specific objects with YOLO26 optimizations.
 
@@ -151,8 +151,8 @@ class DetectionAdapter:
     def convert_coordinates(
         self,
         bboxes_xyxy: np.ndarray,
-        input_size: Tuple[int, int],
-        original_size: Tuple[int, int],
+        input_size: tuple[int, int],
+        original_size: tuple[int, int],
     ) -> np.ndarray:
         """
         Convert coordinates from model input space to original image space.
@@ -184,7 +184,7 @@ class DetectionAdapter:
 
         return scaled_bboxes
 
-    def validate_detections(self, detections: List[Dict[str, Any]]) -> bool:
+    def validate_detections(self, detections: list[dict[str, Any]]) -> bool:
         """
         Validate detection format and content with YOLO26 specific checks.
 
@@ -221,7 +221,7 @@ class DetectionAdapter:
 
         return True
 
-    def get_class_statistics(self, detections: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def get_class_statistics(self, detections: list[dict[str, Any]]) -> dict[str, Any]:
         """
         Get statistics of detected classes with YOLO26 performance insights.
 
@@ -231,7 +231,7 @@ class DetectionAdapter:
         Returns:
             Dictionary with class counts and YOLO26-specific info
         """
-        class_counts = {}
+        class_counts: dict[str, int] = {}
         nms_free_count = 0
         total_confidence = 0.0
 
@@ -243,7 +243,7 @@ class DetectionAdapter:
             if det.get("nms_free", False):
                 nms_free_count += 1
 
-        stats = {"class_counts": class_counts}
+        stats: dict[str, object] = {"class_counts": class_counts}
 
         if nms_free_count > 0:
             stats["nms_free_detections"] = nms_free_count
@@ -254,8 +254,8 @@ class DetectionAdapter:
         return stats
 
     def format_for_deepsort(
-        self, detections: List[Dict[str, Any]], image_shape: Tuple[int, int, int]
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+        self, detections: list[dict[str, Any]], image_shape: tuple[int, int, int]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         """
         Format detections specifically for DeepSORT pipeline with YOLO26 optimizations.
 
@@ -276,7 +276,7 @@ class DetectionAdapter:
         # Convert to DeepSORT format
         return self.convert_to_deepsort_format(filtered_detections)
 
-    def get_info(self) -> Dict[str, Any]:
+    def get_info(self) -> dict[str, Any]:
         """
         Get adapter configuration information with YOLO26 details.
 
@@ -316,7 +316,7 @@ class DetectionAdapter:
         else:
             logger.warning("Small object boost works best with NMS-free inference")
 
-    def get_performance_benefits(self) -> Dict[str, Any]:
+    def get_performance_benefits(self) -> dict[str, Any]:
         """
         Get YOLO26 performance benefits being utilized.
 

@@ -85,7 +85,7 @@ flags.DEFINE_integer("max_memory_mb", 2048, "Maximum memory for frame preloading
 RECT_COORD = [[683, 519], [1259, 169], [844, 120], [110, 250]]
 TARGET_COORD = [[0, 0], [280, 0], [280, 150], [0, 150]]
 TRANSFORM_MAT = cv2.getPerspectiveTransform(
-    np.float32(np.array(RECT_COORD)), np.float32(np.array(TARGET_COORD))
+    np.array(RECT_COORD, dtype=np.float32), np.array(TARGET_COORD, dtype=np.float32)
 )
 
 
@@ -164,7 +164,7 @@ def run_batch_inference(
     """
     import time
 
-    timings = {"inference": [], "formatting": []}
+    timings: dict[str, list[float]] = {"inference": [], "formatting": []}
     formatted_detections = []
 
     # Process frames in sub-batches for memory safety
@@ -179,7 +179,9 @@ def run_batch_inference(
 
         # Format detections for DeepSort
         format_start = time.time()
-        for j, (frame, results) in enumerate(zip(sub_batch, batch_results)):
+        for j, (frame, results) in enumerate(
+            zip(sub_batch, batch_results, strict=True)
+        ):
             bboxes, scores, classes, num_objects = (
                 detection_adapter.format_for_deepsort(results, frame.shape)
             )
@@ -198,7 +200,7 @@ def run_batch_inference(
     return formatted_detections, timings
 
 
-def process_video_batch(
+def process_video_batch(  # noqa: C901  # batch loop drives inference, tracking and drawing
     video_path: str,
     output_path: str,
     yolo_inference,
@@ -209,7 +211,7 @@ def process_video_batch(
     preload_frames: bool = True,
     max_memory_mb: int = 2048,
     total_frames: int = 0,
-):
+):  # split when next touched
     """
     Process entire video with batch YOLO inference and sequential DeepSort processing.
 
@@ -241,11 +243,11 @@ def process_video_batch(
         width = int(vid.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(vid.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = int(vid.get(cv2.CAP_PROP_FPS))
-        codec = cv2.VideoWriter_fourcc(*FLAGS.output_format)
+        codec = cv2.VideoWriter.fourcc(*FLAGS.output_format)
         out = cv2.VideoWriter(output_path, codec, fps, (width, height))
 
     # Performance tracking
-    timings = {
+    timings: dict[str, list[float]] = {
         "batch_inference": [],
         "deepsort_processing": [],
         "drawing": [],
@@ -256,7 +258,7 @@ def process_video_batch(
     pbar = tqdm(total=total_frames, desc="Batch processing frames", unit="frames")
 
     # Strategy: Preload or stream
-    all_frames = []  # Initialize outside conditional
+    all_frames: list[np.ndarray] = []  # Initialize outside conditional
     if preload_frames:
         print("Reading all video frames into memory...")
         all_frames = []
@@ -302,7 +304,7 @@ def process_video_batch(
 
             # Sequential DeepSort processing (maintains tracking consistency)
             for i, (frame, detections) in enumerate(
-                zip(batch_frames, formatted_detections)
+                zip(batch_frames, formatted_detections, strict=True)
             ):
                 # frame_num = batch_start + i  # Not needed in batch mode
                 frame_start_time = time.time()
@@ -339,25 +341,26 @@ def process_video_batch(
                         )
                         names.append(class_name)
 
-                names = np.array(names) if names else np.array([])
+                names_array = np.array(names) if names else np.array([])
 
                 # Handle object count display
-                count = len(names)
+                count = len(names_array)
                 if FLAGS.count:
                     print(f"Objects being tracked: {count}")
 
-                # Delete detections that are outside limits
+                # Delete detections that are outside limits.
+                # names already holds only the surviving indices, so it must not
+                # be indexed by deleted_indx a second time.
                 if deleted_indx:
                     bboxes = np.delete(bboxes, deleted_indx, axis=0)
                     scores = np.delete(scores, deleted_indx, axis=0)
-                    names = np.delete(names, deleted_indx, axis=0)
 
                 # Feature extraction and DeepSort update
                 features = encoder(frame, bboxes)
                 detections_list = [
                     Detection(bbox, score, class_name, feature)
                     for bbox, score, class_name, feature in zip(
-                        bboxes, scores, names, features
+                        bboxes, scores, names, features, strict=True
                     )
                 ]
 
@@ -382,8 +385,9 @@ def process_video_batch(
                     bbox = track.to_tlbr()
                     class_name = track.get_class()
 
-                    color = colors[int(track.track_id) % len(colors)]
-                    color = [i * 255 for i in color]
+                    color: list[float] = [
+                        i * 255 for i in colors[int(track.track_id) % len(colors)]
+                    ]
                     cv2.rectangle(
                         frame_bgr,
                         (int(bbox[0]), int(bbox[1])),
@@ -424,7 +428,7 @@ def process_video_batch(
                 timings["total_frame"].append(time.time() - frame_start_time)
 
                 # Save frame if output specified
-                if output_path:
+                if out is not None:
                     out.write(frame_bgr)
 
                 pbar.update(1)
@@ -486,7 +490,7 @@ def csv_path(output_df: str, tiny: bool) -> str:
     return base + ("-tiny" if tiny else "") + ".csv"
 
 
-def main(_argv):
+def main(_argv):  # noqa: C901  # flag-driven entry point; split when next touched
     # Definition of the parameters
     max_cosine_distance = 0.4
     nn_budget = None
@@ -578,7 +582,7 @@ def main(_argv):
         width = int(vid.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(vid.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = int(vid.get(cv2.CAP_PROP_FPS))
-        codec = cv2.VideoWriter_fourcc(*FLAGS.output_format)
+        codec = cv2.VideoWriter.fourcc(*FLAGS.output_format)
         out = cv2.VideoWriter(FLAGS.output, codec, fps, (width, height))
 
     # Get total frame count for progress bar
@@ -693,16 +697,19 @@ def main(_argv):
             print(f"Objects being tracked: {count}")
 
         # delete detections that are outside limits
+        # names already holds only the surviving indices, so it must not be
+        # indexed by deleted_indx a second time.
         if deleted_indx:
             bboxes = np.delete(bboxes, deleted_indx, axis=0)
             scores = np.delete(scores, deleted_indx, axis=0)
-            names = np.delete(names, deleted_indx, axis=0)
 
         # encode yolo detections and feed to tracker
         features = encoder(frame, bboxes)
         detections = [
             Detection(bbox, score, class_name, feature)
-            for bbox, score, class_name, feature in zip(bboxes, scores, names, features)
+            for bbox, score, class_name, feature in zip(
+                bboxes, scores, names, features, strict=True
+            )
         ]
 
         # initialize color map
@@ -782,7 +789,9 @@ def main(_argv):
         if FLAGS.output_df:
             # DataFrame.append was removed in pandas 2.0; assign the row by index.
             confirmed = [
-                track for track in tracker.tracks if track.is_confirmed() and track.time_since_update <= 1
+                track
+                for track in tracker.tracks
+                if track.is_confirmed() and track.time_since_update <= 1
             ]
             row = pd.DataFrame(
                 [

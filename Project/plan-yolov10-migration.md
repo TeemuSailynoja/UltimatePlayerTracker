@@ -166,17 +166,20 @@ import numpy as np
 from ultralytics import YOLO
 from typing import List, Tuple
 
+
 class DetectionAdapter:
     """Convert YOLOv10 output to DeepSORT compatible format"""
-    
+
     def __init__(self, model_path: str, confidence_threshold: float = 0.25):
         self.model = YOLO(model_path)
         self.confidence_threshold = confidence_threshold
-    
-    def detect(self, frame: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+
+    def detect(
+        self, frame: np.ndarray
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         """
         Detect objects in frame and return DeepSORT-compatible format
-        
+
         Returns:
             bboxes: numpy array of bounding boxes [x, y, w, h]
             scores: numpy array of confidence scores
@@ -186,7 +189,7 @@ class DetectionAdapter:
         # TODO: Implement YOLOv10 inference
         # TODO: Convert to DeepSORT format
         pass
-    
+
     def filter_by_class(self, detections, allowed_classes: List[str]) -> np.ndarray:
         """Filter detections to only include specified classes (person, frisbee)"""
         # TODO: Implement class filtering
@@ -259,15 +262,14 @@ def save_yolov10_model(model_variant: str, output_path: str, optimize_for: str):
 ```python
 # yolov10/optimization.py
 class ModelOptimizer:
-    
     def optimize_for_tensorrt(self, model, precision: str = "fp16"):
         """Export model for TensorRT inference"""
         pass
-    
+
     def optimize_for_onnx(self, model):
         """Export model for ONNX Runtime optimization"""
         pass
-    
+
     def optimize_for_tflite(self, model, quantize: bool = True):
         """Export model for TensorFlow Lite with quantization"""
         pass
@@ -287,19 +289,18 @@ class ModelOptimizer:
 ```python
 # benchmark/performance_test.py
 class PerformanceBenchmark:
-    
     def measure_fps(self, model, video_path: str, duration: int = 60) -> float:
         """Measure average FPS over specified duration"""
         pass
-    
+
     def measure_memory_usage(self, model, resolution: tuple) -> dict:
         """Measure GPU/CPU memory consumption"""
         pass
-    
+
     def validate_accuracy(self, model, test_data_path: str) -> dict:
         """Validate detection accuracy on labeled test data"""
         pass
-    
+
     def generate_report(self, results: dict) -> str:
         """Generate HTML/PDF performance report"""
         pass
@@ -348,9 +349,11 @@ def test_end_to_end_pipeline():
     """Test complete detection + tracking pipeline"""
     pass
 
+
 def test_command_line_interface():
     """Test all CLI options and arguments"""
     pass
+
 
 def test_model_export_formats():
     """Test all export formats work correctly"""

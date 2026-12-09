@@ -79,7 +79,7 @@ YOLO26 (released January 2026) represents a significant architectural evolution 
 # Update MODEL_VARIANTS in yolov10/model_loader.py -> yolov26/model_loader.py
 MODEL_VARIANTS = {
     "yolo26n": "yolo26n.pt",
-    "yolo26s": "yolo26s.pt", 
+    "yolo26s": "yolo26s.pt",
     "yolo26m": "yolo26m.pt",
     "yolo26l": "yolo26l.pt",
     "yolo26x": "yolo26x.pt",

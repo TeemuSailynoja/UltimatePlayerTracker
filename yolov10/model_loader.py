@@ -8,7 +8,7 @@ different variants and optimization targets.
 import logging
 import warnings
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 import torch
 from ultralytics import YOLO
@@ -40,7 +40,7 @@ class ModelLoader:
     def __init__(
         self,
         model_variant: str = "yolov10s",
-        device: Optional[str] = None,
+        device: str | None = None,
         confidence_threshold: float = 0.25,
         iou_threshold: float = 0.45,
     ):
@@ -57,7 +57,7 @@ class ModelLoader:
         self.confidence_threshold = confidence_threshold
         self.iou_threshold = iou_threshold
         self.device = device or self._get_default_device()
-        self.model: Optional[YOLO] = None
+        self.model: YOLO | None = None
 
         # Validate model variant
         if model_variant not in self.MODEL_VARIANTS:
@@ -93,7 +93,7 @@ class ModelLoader:
         else:
             return "cpu"
 
-    def load_model(self, model_path: Optional[str] = None) -> YOLO:
+    def load_model(self, model_path: str | None = None) -> YOLO:
         """
         Load YOLOv10 model.
 
@@ -124,7 +124,7 @@ class ModelLoader:
             logger.error(f"Failed to load model {model_file}: {e}")
             raise
 
-    def get_model_info(self) -> Dict[str, Any]:
+    def get_model_info(self) -> dict[str, Any]:
         """
         Get information about the loaded model.
 
@@ -151,7 +151,9 @@ class ModelLoader:
             raise RuntimeError("Model not loaded. Call load_model() first.")
 
         # Set model to evaluation mode
-        self.model.model.eval()
+        inner = getattr(self.model, "model", None)
+        if inner is not None:
+            inner.eval()
 
         # Enable optimizations
         if self.device == "cuda":
@@ -162,7 +164,7 @@ class ModelLoader:
         logger.info("Model optimized for inference")
 
     def export_model(
-        self, export_format: str = "onnx", export_path: Optional[str] = None
+        self, export_format: str = "onnx", export_path: str | None = None
     ) -> str:
         """
         Export model to specified format.
@@ -199,7 +201,7 @@ class ModelLoader:
             raise
 
     def update_thresholds(
-        self, confidence: Optional[float] = None, iou: Optional[float] = None
+        self, confidence: float | None = None, iou: float | None = None
     ) -> None:
         """
         Update detection thresholds.
@@ -219,7 +221,7 @@ class ModelLoader:
             f"iou: {self.iou_threshold}"
         )
 
-    def get_supported_variants(self) -> Dict[str, str]:
+    def get_supported_variants(self) -> dict[str, str]:
         """
         Get all supported model variants.
 

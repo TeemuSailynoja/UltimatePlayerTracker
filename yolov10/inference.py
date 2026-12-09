@@ -6,7 +6,7 @@ Provides inference functionality for YOLOv10 models with DeepSORT integration.
 
 import logging
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import cv2
 import numpy as np
@@ -51,7 +51,7 @@ class YOLOv10Inference:
 
         return image
 
-    def infer_single(self, image: np.ndarray) -> List[Dict[str, Any]]:
+    def infer_single(self, image: np.ndarray) -> list[dict[str, Any]]:
         """
         Run inference on a single image.
 
@@ -89,7 +89,7 @@ class YOLOv10Inference:
             logger.error(f"Inference failed: {e}")
             raise
 
-    def infer_batch(self, images: List[np.ndarray]) -> List[List[Dict[str, Any]]]:
+    def infer_batch(self, images: list[np.ndarray]) -> list[list[dict[str, Any]]]:
         """
         Run inference on a batch of images.
 
@@ -132,7 +132,7 @@ class YOLOv10Inference:
             logger.error(f"Batch inference failed: {e}")
             raise
 
-    def _process_results(self, result) -> List[Dict[str, Any]]:
+    def _process_results(self, result) -> list[dict[str, Any]]:
         """
         Process YOLOv10 results into standard format.
 
@@ -175,7 +175,7 @@ class YOLOv10Inference:
             return self.config.class_names[class_id]
         return f"class_{class_id}"
 
-    def get_performance_stats(self) -> Dict[str, float]:
+    def get_performance_stats(self) -> dict[str, float]:
         """
         Get inference performance statistics.
 
@@ -202,7 +202,7 @@ class YOLOv10Inference:
 
     def detect_video_frame(
         self, frame: np.ndarray
-    ) -> Tuple[List[Dict[str, Any]], np.ndarray]:
+    ) -> tuple[list[dict[str, Any]], np.ndarray]:
         """
         Detect objects in a video frame and return annotated frame.
 
@@ -223,7 +223,7 @@ class YOLOv10Inference:
         return detections, annotated_frame
 
     def _annotate_frame(
-        self, frame: np.ndarray, detections: List[Dict[str, Any]]
+        self, frame: np.ndarray, detections: list[dict[str, Any]]
     ) -> np.ndarray:
         """
         Annotate frame with detection results.

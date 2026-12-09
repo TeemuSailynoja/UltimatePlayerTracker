@@ -10,7 +10,7 @@ import pandas as pd
 RECT_COORD = [[683, 519], [1259, 169], [844, 120], [110, 250]]
 TARGET_COORD = [[0, 0], [280, 0], [280, 150], [0, 150]]
 TRANSFORM_MAT = cv2.getPerspectiveTransform(
-    np.float32(np.array(RECT_COORD)), np.float32(np.array(TARGET_COORD))
+    np.array(RECT_COORD, dtype=np.float32), np.array(TARGET_COORD, dtype=np.float32)
 )
 
 
@@ -51,6 +51,7 @@ class AnimatedScatter:
                                     # Each row is of format x_p1, y_p1, x_p2, y_p2, ...
                                     row.iloc[range(0, len(row.index), 2)].astype(float),
                                     row.iloc[range(1, len(row.index), 2)].astype(float),
+                                    strict=False,
                                 )
                             )
                         ],

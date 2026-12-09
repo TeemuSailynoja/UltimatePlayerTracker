@@ -170,7 +170,7 @@ def benchmark_models():
 
             config = YOLOv10Config(model_variant=variant, verbose=True)
             model_loader = ModelLoader(model_variant=variant)
-            model = model_loader.load_model()
+            model_loader.load_model()
 
             # Get model info
             model_info = model_loader.get_model_info()
@@ -196,7 +196,7 @@ def main(_argv):
     logger.info(f"Export format: {FLAGS.export_format}")
 
     # Save/export the main model
-    export_path = save_yolov10_model()
+    save_yolov10_model()
 
     # Optional: Download all variants if requested
     if hasattr(FLAGS, "download_all") and FLAGS.download_all:
