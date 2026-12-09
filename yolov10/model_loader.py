@@ -7,6 +7,7 @@ different variants and optimization targets.
 
 import logging
 import warnings
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import torch
@@ -65,6 +66,24 @@ class ModelLoader:
                 f"Supported: {list(self.MODEL_VARIANTS.keys())}"
             )
 
+    def _variant_weights(self, variant: str) -> str:
+        """
+        Resolve the weights file for a model variant.
+
+        Prefers a locally saved checkpoint in ./checkpoints (where
+        save_model.py writes) and otherwise falls back to the bare filename,
+        which Ultralytics downloads on first use.
+
+        Args:
+            variant: Model variant name, e.g. "yolov10n"
+
+        Returns:
+            Path to the weights file
+        """
+        filename = self.MODEL_VARIANTS[variant]
+        local = Path("checkpoints") / filename
+        return str(local) if local.exists() else filename
+
     def _get_default_device(self) -> str:
         """Automatically determine the best available device."""
         if torch.cuda.is_available():
@@ -87,7 +106,7 @@ class ModelLoader:
         if model_path:
             model_file = model_path
         else:
-            model_file = self.MODEL_VARIANTS[self.model_variant]
+            model_file = self._variant_weights(self.model_variant)
 
         try:
             logger.info(f"Loading YOLOv10 model: {model_file}")

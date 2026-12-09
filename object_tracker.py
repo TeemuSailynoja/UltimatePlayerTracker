@@ -35,7 +35,9 @@ from yolov26.model_loader import ModelLoader as YOLO26ModelLoader
 warnings.filterwarnings("ignore", category=FutureWarning, module="ultralytics.*")
 
 flags.DEFINE_string("framework", "yolov10", "(yolov10, yolo26, tf, tflite, trt")
-flags.DEFINE_string("weights", "./checkpoints/yolov10s.pt", "path to weights file")
+flags.DEFINE_string(
+    "weights", "", "path to weights file (default: the weights for --model)"
+)
 flags.DEFINE_integer("size", 640, "resize images to")
 flags.DEFINE_boolean("tiny", False, "yolo or yolo-tiny (deprecated for yolov10)")
 flags.DEFINE_string(
