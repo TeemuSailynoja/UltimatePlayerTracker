@@ -78,11 +78,15 @@ class LiveTrack:
         track_id: The tracker's ID.
         class_name: Class the track carries.
         box: Top-left x, top-left y, width, height.
+        frames_since_update: Frames since the tracker matched a detection to
+            this track. Above zero the box is a coasting prediction rather than
+            an observation, so it may belong to nobody.
     """
 
     track_id: int
     class_name: str
     box: Box
+    frames_since_update: int = 0
 
 
 @dataclass(frozen=True)
@@ -288,6 +292,7 @@ def run_pipeline(
                         track_id=int(track.track_id),
                         class_name=str(track.get_class()),
                         box=_tlwh(track.to_tlwh()),
+                        frames_since_update=int(track.time_since_update),
                     )
                 )
 

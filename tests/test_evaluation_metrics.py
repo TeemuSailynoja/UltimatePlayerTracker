@@ -21,9 +21,14 @@ def _det(x: float, y: float, w: float = 20.0, h: float = 40.0) -> RawDetection:
     return RawDetection(class_name="person", confidence=0.7, box=(x, y, w, h))
 
 
-def _track(track_id: int, x: float, y: float) -> LiveTrack:
-    """Build a confirmed track at (x, y)."""
-    return LiveTrack(track_id=track_id, class_name="person", box=(x, y, 20.0, 40.0))
+def _track(track_id: int, x: float, y: float, stale: int = 0) -> LiveTrack:
+    """Build a confirmed track at (x, y), optionally coasting."""
+    return LiveTrack(
+        track_id=track_id,
+        class_name="person",
+        box=(x, y, 20.0, 40.0),
+        frames_since_update=stale,
+    )
 
 
 def test_counts_and_coverage():
@@ -175,6 +180,47 @@ def test_compare_reports_direction():
 
     lines = compare(base, worse, "base", "worse")
     assert any("worse" in line and "duplicate_pairs" in line for line in lines)
+
+
+def test_coasting_ratio_counts_predictions():
+    """Frames where a track is unmatched count as coasting."""
+    records = [
+        FrameRecord(frame=0, detections=[], tracks=[_track(1, 10, 10)]),
+        FrameRecord(frame=1, detections=[], tracks=[_track(1, 12, 10, stale=1)]),
+        FrameRecord(
+            frame=2,
+            detections=[],
+            tracks=[_track(2, 10, 10), _track(1, 14, 10, stale=2)],
+        ),
+    ]
+    metrics = summarise(records)
+
+    # 4 track-frames, 2 of them coasting.
+    assert metrics.coasting_ratio == 0.5
+
+
+def test_teleport_flags_a_track_handed_to_someone_else():
+    """A jump larger than one player can move counts as a teleport."""
+    records = [
+        FrameRecord(frame=0, detections=[], tracks=[_track(1, 10, 10)]),
+        FrameRecord(frame=1, detections=[], tracks=[_track(1, 12, 10)]),
+        FrameRecord(frame=2, detections=[], tracks=[_track(1, 400, 300)]),
+    ]
+    metrics = summarise(records)
+
+    assert metrics.teleports == 1
+
+
+def test_no_teleport_across_a_gap():
+    """A track missing frames is not a jump; only adjacent frames compare."""
+    records = [
+        FrameRecord(frame=0, detections=[], tracks=[_track(1, 10, 10)]),
+        FrameRecord(frame=1, detections=[], tracks=[]),
+        FrameRecord(frame=2, detections=[], tracks=[_track(1, 400, 300)]),
+    ]
+    metrics = summarise(records)
+
+    assert metrics.teleports == 0
 
 
 def test_iou_helper():

@@ -14,6 +14,10 @@ Examples:
 
 Metrics need no ground truth; they measure plausibility and stability. See
 evaluation/metrics.py for what each number means.
+
+Fewer track IDs is not automatically better. A track that coasts for seconds on
+a prediction keeps its ID while possibly sitting on the wrong player, which is
+why coasting and teleports are reported next to the ID count.
 """
 
 from __future__ import annotations
@@ -32,6 +36,8 @@ flags.DEFINE_string("model", "yolo26n", "model variant, e.g. yolo26n or yolov10n
 flags.DEFINE_string("device", "cpu", "cpu, cuda, mps or auto")
 flags.DEFINE_float("score", 0.5, "detection confidence threshold")
 flags.DEFINE_float("iou", 0.45, "NMS IoU threshold")
+flags.DEFINE_float("max_cosine", 0.4, "appearance gating distance for the tracker")
+flags.DEFINE_integer("max_age", 60, "frames a track survives without a match")
 flags.DEFINE_integer(
     "roster", 0, "players on court (5v5=10, 7v7=14); 0 skips the check"
 )
@@ -68,6 +74,8 @@ def main(_argv: list[str]) -> None:
             device=FLAGS.device,
             score=FLAGS.score,
             iou=FLAGS.iou,
+            max_cosine_distance=FLAGS.max_cosine,
+            max_age=FLAGS.max_age,
             reid_model=FLAGS.reid_model,
             weights=FLAGS.weights,
             max_frames=FLAGS.max_frames,
@@ -94,6 +102,8 @@ def main(_argv: list[str]) -> None:
     if FLAGS.roster:
         print(f"roster breaches {metrics.roster_violation_frames} frames")
     print(f"mean confidence {metrics.mean_confidence:.2f}")
+    print(f"coasting        {metrics.coasting_ratio:.1%} of track-frames")
+    print(f"teleports       {metrics.teleports}")
 
     if metrics.notes:
         print()

@@ -35,6 +35,10 @@ REID_RADIUS_PX = 50.0
 REID_GAP_FRAMES = 30
 # Detections overlapping this much in one frame are duplicates of one player.
 DUPLICATE_IOU = 0.5
+# A track moving further than this in one frame has almost certainly been
+# handed to a different player rather than followed. Players sprint a few
+# body lengths per second; 200 px is well beyond that on this footage.
+TELEPORT_PX = 200.0
 
 
 @dataclass
@@ -56,6 +60,10 @@ class Metrics:
         duplicate_pairs: Total overlapping detection pairs.
         roster_violation_frames: Frames with more tracks than the roster allows.
         mean_confidence: Mean detection confidence.
+        coasting_ratio: Share of track-frames spent coasting on a prediction
+            rather than matched to a detection.
+        teleports: Consecutive-frame jumps too large for one player, meaning a
+            track was handed to someone else.
         roster: Roster size used for the violation check, 0 if unchecked.
     """
 
@@ -73,6 +81,8 @@ class Metrics:
     duplicate_pairs: int = 0
     roster_violation_frames: int = 0
     mean_confidence: float = 0.0
+    coasting_ratio: float = 0.0
+    teleports: int = 0
     roster: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -155,6 +165,56 @@ def _track_spans(
                 spans[tid] = (rec.frame, rec.frame, centre, centre)
 
     return spans
+
+
+def _coasting_ratio(records: list[FrameRecord]) -> tuple[int, int]:
+    """Count track-frames, and how many were coasting predictions.
+
+    Args:
+        records: Frame records from a run.
+
+    Returns:
+        (track-frames, coasting track-frames).
+    """
+    total = 0
+    coasting = 0
+    for rec in records:
+        for track in rec.tracks:
+            total += 1
+            if track.frames_since_update > 0:
+                coasting += 1
+    return total, coasting
+
+
+def _teleports(records: list[FrameRecord], jump_px: float = TELEPORT_PX) -> int:
+    """Count jumps between consecutive frames of the same track.
+
+    A coasting track handed to a different player shows up here as a sudden
+    displacement, which is how identity errors appear without ground truth.
+
+    Args:
+        records: Frame records from a run.
+        jump_px: Distance in one frame beyond which a jump counts.
+
+    Returns:
+        Number of jumps exceeding the threshold.
+    """
+    last: dict[int, tuple[int, np.ndarray]] = {}
+    jumps = 0
+    for rec in records:
+        for track in rec.tracks:
+            centre = np.array(
+                [track.box[0] + track.box[2] / 2, track.box[1] + track.box[3] / 2]
+            )
+            prev = last.get(track.track_id)
+            if prev is not None:
+                prev_frame, prev_centre = prev
+                # Only adjacent frames are comparable; a gap is not a jump.
+                if rec.frame == prev_frame + 1:
+                    if float(np.linalg.norm(centre - prev_centre)) > jump_px:
+                        jumps += 1
+            last[track.track_id] = (rec.frame, centre)
+    return jumps
 
 
 def _reid_events(
@@ -251,6 +311,10 @@ def summarise(
     metrics.roster_violation_frames = violation_frames
     metrics.mean_confidence = float(np.mean(confidences)) if confidences else 0.0
 
+    track_frames, coasting_frames = _coasting_ratio(records)
+    metrics.coasting_ratio = coasting_frames / track_frames if track_frames else 0.0
+    metrics.teleports = _teleports(records)
+
     # Plain-language readings, so a number without context is not misread.
     if metrics.frames_with_tracks < metrics.frames:
         metrics.notes.append(
@@ -268,6 +332,14 @@ def summarise(
     if metrics.short_tracks:
         metrics.notes.append(
             f"{metrics.short_tracks} of {metrics.tracks} tracks are fragments"
+        )
+    if metrics.coasting_ratio > 0.15:
+        metrics.notes.append(
+            f"{metrics.coasting_ratio:.0%} of track-frames are coasting predictions"
+        )
+    if metrics.teleports:
+        metrics.notes.append(
+            f"{metrics.teleports} track jumps too large for one player"
         )
 
     return metrics
