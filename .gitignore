@@ -5,3 +5,8 @@ checkpoints*
 .pixi/*
 !.pixi/config.toml
 *.pt
+
+# Rendered output videos and tracking CSVs
+outputs/*.mp4
+outputs/*.avi
+outputs/*.csv
