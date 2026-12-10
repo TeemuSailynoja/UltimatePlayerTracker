@@ -77,6 +77,14 @@ flags.DEFINE_integer(
     "it keeps IDs stable through brief occlusions but lets coasting tracks "
     "inflate the simultaneous count.",
 )
+flags.DEFINE_float(
+    "velocity_damping",
+    1.0,
+    "velocity multiplier applied per missed frame. Below 1.0 a lost track "
+    "decelerates towards where it was last seen instead of coasting on its "
+    "last heading, which in Ultimate usually points at a teammate. 1.0 keeps "
+    "the original constant-velocity model.",
+)
 flags.DEFINE_boolean("dont_show", False, "dont show video output")
 flags.DEFINE_boolean("info", False, "show detailed info of tracked objects")
 flags.DEFINE_boolean("count", False, "count objects being tracked on screen")
@@ -538,7 +546,11 @@ def main(_argv):  # noqa: C901  # flag-driven entry point; split when next touch
         "cosine", max_cosine_distance, nn_budget
     )
     # initialize tracker
-    tracker = Tracker(metric, max_age=FLAGS.max_age)
+    tracker = Tracker(
+        metric,
+        max_age=FLAGS.max_age,
+        velocity_damping=FLAGS.velocity_damping,
+    )
 
     # load configuration for object detector
     video_path = FLAGS.video

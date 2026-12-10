@@ -189,6 +189,7 @@ def run_pipeline(
     iou: float = 0.45,
     max_cosine_distance: float = 0.4,
     max_age: int = 60,
+    velocity_damping: float = 1.0,
     reid_model: str = "mobilenetv3_small",
     weights: str | None = None,
     max_frames: int | None = None,
@@ -216,7 +217,7 @@ def run_pipeline(
     encoder = AppearanceEncoder(model_name=reid_model, device=device)
 
     metric = NearestNeighborDistanceMetric("cosine", max_cosine_distance, None)
-    tracker = Tracker(metric, max_age=max_age)
+    tracker = Tracker(metric, max_age=max_age, velocity_damping=velocity_damping)
 
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
@@ -283,9 +284,12 @@ def run_pipeline(
                 for i, det in enumerate(kept)
             ]
 
+            # Record every confirmed track, coasting ones included. Filtering to
+            # fresh tracks hid the behaviour worth measuring: a lost track that
+            # keeps coasting for seconds is exactly where identity errors appear.
             live: list[LiveTrack] = []
             for track in tracker.tracks:
-                if not track.is_confirmed() or track.time_since_update > 1:
+                if not track.is_confirmed():
                     continue
                 live.append(
                     LiveTrack(

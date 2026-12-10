@@ -15,6 +15,11 @@ class Tracker:
         A distance metric for measurement-to-track association.
     max_age : int
         Maximum number of missed misses before a track is deleted.
+    velocity_damping : float
+        Velocity multiplier applied to a track on every frame it is missed.
+        Below 1.0 a lost track decelerates towards where it was last seen
+        instead of coasting on a constant heading, which in Ultimate tends to
+        point at a teammate. 1.0 keeps the original constant-velocity model.
     n_init : int
         Number of consecutive detections before the track is confirmed. The
         track state is set to `Deleted` if a miss occurs within the first
@@ -35,11 +40,19 @@ class Tracker:
 
     """
 
-    def __init__(self, metric, max_iou_distance=0.7, max_age=60, n_init=3):
+    def __init__(
+        self,
+        metric,
+        max_iou_distance=0.7,
+        max_age=60,
+        n_init=3,
+        velocity_damping=1.0,
+    ):
         self.metric = metric
         self.max_iou_distance = max_iou_distance
         self.max_age = max_age
         self.n_init = n_init
+        self.velocity_damping = velocity_damping
 
         self.kf = kalman_filter.KalmanFilter()
         self.tracks = []
@@ -69,7 +82,10 @@ class Tracker:
         for track_idx, detection_idx in matches:
             self.tracks[track_idx].update(self.kf, detections[detection_idx])
         for track_idx in unmatched_tracks:
-            self.tracks[track_idx].mark_missed()
+            track = self.tracks[track_idx]
+            track.mark_missed()
+            if self.velocity_damping < 1.0:
+                track.damp_velocity(self.velocity_damping)
         for detection_idx in unmatched_detections:
             self._initiate_track(detections[detection_idx])
         self.tracks = [t for t in self.tracks if not t.is_deleted()]

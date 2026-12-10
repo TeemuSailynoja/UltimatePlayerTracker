@@ -38,6 +38,12 @@ flags.DEFINE_float("score", 0.5, "detection confidence threshold")
 flags.DEFINE_float("iou", 0.45, "NMS IoU threshold")
 flags.DEFINE_float("max_cosine", 0.4, "appearance gating distance for the tracker")
 flags.DEFINE_integer("max_age", 60, "frames a track survives without a match")
+flags.DEFINE_float(
+    "velocity_damping",
+    1.0,
+    "velocity multiplier per missed frame; below 1.0 a lost track decelerates "
+    "instead of coasting on its last heading",
+)
 flags.DEFINE_integer(
     "roster", 0, "players on court (5v5=10, 7v7=14); 0 skips the check"
 )
@@ -76,6 +82,7 @@ def main(_argv: list[str]) -> None:
             iou=FLAGS.iou,
             max_cosine_distance=FLAGS.max_cosine,
             max_age=FLAGS.max_age,
+            velocity_damping=FLAGS.velocity_damping,
             reid_model=FLAGS.reid_model,
             weights=FLAGS.weights,
             max_frames=FLAGS.max_frames,
@@ -89,8 +96,12 @@ def main(_argv: list[str]) -> None:
     print("=" * 60)
     print(f"frames          {metrics.frames}")
     print(f"tracks          {metrics.tracks}")
-    print(f"median/frame    {metrics.median_live:.1f}")
-    print(f"peak/frame      {metrics.peak_live}")
+    print(
+        f"observed/frame   {metrics.median_observed:.1f}  (peak {metrics.peak_observed})"
+    )
+    print(
+        f"live/frame       {metrics.median_live:.1f}  (peak {metrics.peak_live}, incl. coasting)"
+    )
     print(f"mean detections {metrics.mean_detections:.2f}")
     print(f"track lengths   median={metrics.median_track_length:.0f} frames")
     print(f"fragments       {metrics.short_tracks} (<30 frames)")
@@ -104,6 +115,9 @@ def main(_argv: list[str]) -> None:
     print(f"mean confidence {metrics.mean_confidence:.2f}")
     print(f"coasting        {metrics.coasting_ratio:.1%} of track-frames")
     print(f"teleports       {metrics.teleports}")
+    print(
+        f"max drift       {metrics.max_drift:.1f} px  ({metrics.drift_frames} beyond 100 px)"
+    )
 
     if metrics.notes:
         print()
